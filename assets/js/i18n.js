@@ -824,13 +824,37 @@ window.LMI18n = (() => {
     },
   };
 
-  let lang = "id";
-  try {
-    const tersimpan = localStorage.getItem(KEY);
-    if (tersimpan === "id" || tersimpan === "en") lang = tersimpan;
-  } catch {
-    /* peramban private mode — pakai bawaan */
+
+  /* Bahasa bawaan: Indonesia untuk pengguna di Indonesia, Inggris untuk
+     yang lain. Pilihan yang pernah dibuat pengguna lewat tombol ID/EN
+     selalu menang. "Di Indonesia" dibaca dari bahasa perangkat/peramban
+     ATAU zona waktunya (WIB/WITA/WIT) — banyak orang Indonesia memakai
+     Windows berbahasa Inggris, tapi zona waktunya tetap Asia/Jakarta dkk. */
+  function deteksiBahasa() {
+    try {
+      const bahasa = (navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || ''])
+        .map((x) => String(x).toLowerCase());
+      if (bahasa.some((x) => x === 'id' || x.startsWith('id-') || x === 'in' || x.startsWith('in-'))) return 'id';
+      const zona = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+      if (/^Asia\/(Jakarta|Pontianak|Makassar|Jayapura)$/.test(zona)) return 'id';
+    } catch { /* abaikan */ }
+    return 'en';
   }
+
+  /* Prioritas: pilihan pengguna (tombol ID/EN) > negara koneksi yang
+     pernah terdeteksi > tebakan perangkat. Negara dibaca dari Cloudflare
+     (/cdn-cgi/trace → loc=ID) — lebih andal daripada perangkat: banyak
+     laptop di Indonesia memakai Windows berbahasa Inggris, lokasi "United
+     States", dan zona waktu Singapura/Bangkok. */
+  const KEY_NEGARA = "ukurra.lang.negara";
+  let pilihanPengguna = false;
+  let lang = deteksiBahasa();
+  try {
+    const negara = localStorage.getItem(KEY_NEGARA);
+    if (negara === "id" || negara === "en") lang = negara;
+    const tersimpan = localStorage.getItem(KEY);
+    if (tersimpan === "id" || tersimpan === "en") { lang = tersimpan; pilihanPengguna = true; }
+  } catch { /* abaikan */ }
 
   const pendengar = [];
 
@@ -884,10 +908,16 @@ window.LMI18n = (() => {
     });
   }
 
-  function set(baru) {
+  function set(baru, otomatis) {
     if (baru !== "id" && baru !== "en") return;
     if (baru === lang) return;
     lang = baru;
+    if (otomatis) {
+      apply();
+      pendengar.forEach((cb) => { try { cb(lang); } catch (e) { console.error('[i18n]', e); } });
+      return;
+    }
+    pilihanPengguna = true;
     try {
       localStorage.setItem(KEY, lang);
     } catch {
@@ -902,6 +932,21 @@ window.LMI18n = (() => {
       }
     });
   }
+
+  /** Sesuaikan bahasa dengan negara koneksi, kecuali pengguna sudah memilih. */
+  function sesuaikanNegara() {
+    fetch("/cdn-cgi/trace", { cache: "no-store" })
+      .then((r) => (r.ok ? r.text() : ""))
+      .then((t) => ((t.match(/^loc=([A-Z]{2})$/m) || [])[1] || null))
+      .then((kode) => {
+        if (!kode) return;
+        const l = kode === "ID" ? "id" : "en";
+        try { localStorage.setItem(KEY_NEGARA, l); } catch { /* abaikan */ }
+        if (!pilihanPengguna && l !== lang) set(l, true);
+      })
+      .catch(() => { /* luring: tetap pakai tebakan awal */ });
+  }
+  sesuaikanNegara();
 
   /** Dipanggil ulang setiap bahasa berubah, untuk teks yang digambar JS. */
   function onChange(cb) {
