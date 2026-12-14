@@ -16,7 +16,6 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet.draw/1.0.4/leaflet.draw.css">
 <link rel="stylesheet" href="assets/css/theme.css">
 <link rel="stylesheet" href="assets/css/app.css">
 </head>
@@ -94,11 +93,12 @@
     </div>
 
     <div class="stats-strip">
+      <div class="ss ss-foto"><div class="ss-val" data-stat="photos">–</div><div class="ss-lbl" data-i18n="app.fotoL">Foto</div></div>
       <div class="ss"><div class="ss-val" data-stat="gsd">–</div><div class="ss-lbl" data-i18n="app.gsdL">GSD cm</div></div>
       <div class="ss"><div class="ss-val" data-stat="dur">–</div><div class="ss-lbl" data-i18n="app.durasiL">Durasi</div></div>
       <div class="ss"><div class="ss-val" data-stat="area">–</div><div class="ss-lbl" data-i18n="app.luasL">Luas</div></div>
       <div class="ss"><div class="ss-val" data-stat="bat">–</div><div class="ss-lbl" data-i18n="app.bateraiL">Baterai</div></div>
-      <div class="ss"><div class="ss-val" data-stat="jalur">–</div><div class="ss-lbl" data-i18n="app.jalurL">Jalur</div></div>
+      <div class="ss ss-jalur"><div class="ss-val" data-stat="jalur">–</div><div class="ss-lbl" data-i18n="app.jalurL">Jalur</div></div>
     </div>
 
     <div class="m-tabs" id="m-tabs">
@@ -152,8 +152,6 @@
 
       <div class="note">
         <span data-i18n-html="app.setelahArea"></span>
-        Klik ikon <b>+</b> di tengah garis untuk menambah sudut, dan
-        klik kanan atau tekan lama pada titik untuk menghapusnya.
       </div>
     </div>
 
@@ -256,9 +254,10 @@
         <span class="grp-label" data-i18n="app.ringkasan">Ringkasan Misi</span>
         <div class="note" id="export-summary" data-i18n="app.belumAdaMisi">Belum ada misi. Gambar area survei terlebih dahulu.</div>
       </div>
-      <div class="grp">
-        <span class="grp-label" data-i18n="app.formatKeluaran">Format Keluaran</span>
+      <div class="grp" id="grp-panduan">
+        <span class="grp-label" id="pandu-judul">Cara memakai di drone</span>
         <div class="note tip" id="export-format"></div>
+        <div id="panduan"></div>
       </div>
       <div class="grp">
         <span class="grp-label" data-i18n="app.simpanJuga">Simpan Juga Sebagai</span>
@@ -278,6 +277,10 @@
   </div>
 
   <div class="dock-foot">
+    <button class="btn btn-ghost" id="btn-panduan">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v6M12 7.5v.01"/></svg>
+      <span data-i18n="pandu.tombol">Cara pakai</span>
+    </button>
     <button class="btn btn-accent" id="btn-export">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></svg>
       <span id="export-label" data-i18n="app.eksporWaypoint">Ekspor Waypoint</span>
@@ -286,12 +289,40 @@
 </section>
 
 <!-- ══════════ TOOLBAR SAAT MENGGAMBAR ══════════ -->
-<div id="draw-bar" class="hidden">
-  <button class="db-btn danger" id="db-cancel">
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
-    Batalkan Polygon
-  </button>
+<div id="draw-bar" class="hidden" role="toolbar">
+  <div class="db-info">
+    <b id="db-judul"></b>
+    <span id="db-sub"></span>
+  </div>
+  <div class="db-aksi">
+    <button class="db-btn" id="db-undo" data-db="undo">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>
+      <span data-i18n="draw.urungkan">Urungkan</span>
+    </button>
+    <button class="db-btn danger" id="db-hapus" data-db="hapus">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2m3 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/></svg>
+      <span data-i18n="draw.hapusTitik">Hapus titik</span>
+    </button>
+    <button class="db-btn" id="db-cancel" data-db="cancel">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      <span data-i18n="draw.batal">Batal</span>
+    </button>
+    <button class="db-btn primary" id="db-done" data-db="done">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m5 13 4 4L19 7"/></svg>
+      <span data-i18n="draw.selesai">Selesai</span>
+    </button>
+    <button class="db-btn primary" id="db-oke" data-db="oke">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m5 13 4 4L19 7"/></svg>
+      <span data-i18n="draw.oke">Oke</span>
+    </button>
+  </div>
 </div>
+
+<!-- Tombol utama di HP saat belum ada area: menggantikan kartu kosong -->
+<button id="fab-draw" type="button">
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7.5 12 3l9 4.5v9L12 21l-9-4.5z"/><path d="M12 8v8M8 12h8"/></svg>
+  <span data-i18n="app.gambarArea">Gambar Area</span>
+</button>
 
 <!-- ══════════ HUD ══════════ -->
 <div id="kartu-bagi" hidden></div>
@@ -378,7 +409,6 @@
 <input type="file" id="file-input" accept=".kml,.kmz" hidden>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet.draw/1.0.4/leaflet.draw.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="assets/js/i18n.js"></script>
 <script src="assets/js/config.js"></script>
@@ -386,7 +416,7 @@
 <script src="assets/js/pwa.js"></script>
 <script src="assets/js/quota.js"></script>
 <script src="assets/js/upgrade.js"></script>
-<script src="assets/js/vertex-tools.js"></script>
+<script src="assets/js/poly-editor.js"></script>
 <script src="assets/js/app.js"></script>
 </body>
 </html>

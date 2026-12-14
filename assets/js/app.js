@@ -36,7 +36,6 @@
   // di situ pemakaian memorinya paling besar.
   let kanvas = null;
   const perender = () => (kanvas = kanvas || L.canvas({ padding: 0.3 }));
-  let drawHandler = null;
   let missionData = null;
 
   /* ── toast ───────────────────────────────────────────────────────── */
@@ -75,7 +74,7 @@
   if (navigator.geolocation) {
     navigator.geolocation.getCurrentPosition(
       (pos) => {
-        if (currentPoly) return;
+        if (currentPoly || editor.mode === 'draw') return;
         map.setView([pos.coords.latitude, pos.coords.longitude], 16);
       },
       () => {},
@@ -161,18 +160,13 @@
   });
   new LocControl().addTo(map);
 
-  const drawnItems = new L.FeatureGroup().addTo(map);
-
-  // Tombol minus di tiap vertex saat menggambar.
-  LMVertex.install(map, () => drawHandler);
-
   function setBasemap(key) {
     Object.values(tiles).forEach((t) => map.removeLayer(t));
     tiles[key].addTo(map);
     tiles[key].bringToBack();
     $$('.seg button').forEach((b) => b.classList.toggle('active', b.dataset.bm === key));
-    if (flightLayer) flightLayer.bringToFront();
-    drawnItems.bringToFront();
+    // Jalur misi dan area ada di overlayPane, selalu di atas tilePane —
+    // tidak perlu diangkat. (LayerGroup juga tidak punya bringToFront.)
   }
   $$('.seg button').forEach((b) => b.addEventListener('click', () => setBasemap(b.dataset.bm)));
 
@@ -435,18 +429,37 @@
       const k = JSON.stringify(w);
       if (!indeksTitik.has(k)) indeksTitik.set(k, i);
     });
+    const gayaJalur = (i) => ({ color: warnaDi(i), weight: 2.6, opacity: 0.95, renderer: kanvas });
     m.stripLines.forEach(([a, b]) => {
-      const i = indeksTitik.has(JSON.stringify(a)) ? indeksTitik.get(JSON.stringify(a)) : 0;
-      L.polyline([a, b], {
-        color: warnaDi(i), weight: 2.6, opacity: 0.95, renderer: kanvas,
-      }).addTo(flightLayer);
+      const ia = indeksTitik.has(JSON.stringify(a)) ? indeksTitik.get(JSON.stringify(a)) : 0;
+      const ib = indeksTitik.has(JSON.stringify(b)) ? indeksTitik.get(JSON.stringify(b)) : ia;
+      if (!banyak || milik[ia] === milik[ib] || ib <= ia) {
+        L.polyline([a, b], gayaJalur(ia)).addTo(flightLayer);
+        return;
+      }
+      // Jalur yang terbelah di antara dua bagian digambar per bagian.
+      // Ruas di titik potongnya sengaja tidak digambar: bagian pertama
+      // berhenti di situ, bagian berikutnya mulai di titik sesudahnya.
+      let dari = ia;
+      for (let k = ia + 1; k <= ib + 1; k++) {
+        if (k <= ib && milik[k] === milik[dari]) continue;
+        if (k - 1 > dari) L.polyline(wps.slice(dari, k), gayaJalur(dari)).addTo(flightLayer);
+        dari = k;
+      }
     });
 
+    // Garis belok hanya di peralihan antar jalur. Dulu setiap pasangan
+    // titik di DALAM jalur juga diberi garis putus-putus (menimpa garis
+    // jalurnya sendiri) — ribuan garis tak terlihat yang ikut
+    // memberatkan peta pada misi besar.
+    const awalJalur = m.stripAwal && m.stripAwal.length ? new Set(m.stripAwal) : null;
     const stripSet = new Set(m.stripLines.map((sl) => JSON.stringify([sl[0], sl[1]])));
     for (let i = 1; i < wps.length; i++) {
-      const k1 = JSON.stringify([wps[i - 1], wps[i]]);
-      const k2 = JSON.stringify([wps[i], wps[i - 1]]);
-      if (!stripSet.has(k1) && !stripSet.has(k2)) {
+      const belok = awalJalur
+        ? awalJalur.has(i)
+        : !stripSet.has(JSON.stringify([wps[i - 1], wps[i]])) &&
+          !stripSet.has(JSON.stringify([wps[i], wps[i - 1]]));
+      if (belok) {
         // Lompatan ANTAR bagian tidak digambar: drone mendarat dulu,
         // ganti baterai, baru terbang lagi. Menariknya sebagai garis
         // belok membuat seolah ia terbang menyeberang.
@@ -522,6 +535,13 @@
      Pemecahan mengubah apa yang terlihat DI PETA — jalurnya tiba-tiba
      berwarna-warni — jadi keterangannya harus ada di peta juga,
      lengkap dengan legenda warnanya. */
+  let kartuRingkas = null;
+  document.addEventListener('click', (e) => {
+    if (!e.target.closest('[data-kb-lipat]')) return;
+    kartuRingkas = !kartuRingkas;
+    $('#kartu-bagi').classList.toggle('ringkas', kartuRingkas);
+  });
+
   function gambarKartuBagi(bagian) {
     const kartu = $('#kartu-bagi');
     if (!kartu) return;
@@ -540,11 +560,21 @@
         '<span class="kb-jml">' + (b.selesai - b.mulai) + '</span>' +
       '</div>').join('');
 
+    // Di HP kartu dimulai dalam keadaan ringkas (satu baris) supaya
+    // tidak menutupi jalur; ketuk untuk membuka legendanya.
+    if (kartuRingkas === null) kartuRingkas = isMobile();
+    kartu.classList.toggle('ringkas', kartuRingkas);
+    const titik = bagian.slice(0, 6).map((b, i) =>
+      '<i style="background:' + warnaBagian(i) + '"></i>').join('');
+
     kartu.hidden = false;
     kartu.innerHTML =
-      '<div class="kb-kepala">' +
+      '<button type="button" class="kb-kepala" data-kb-lipat>' +
         '<b>' + esc(T('bagi.judul', { n: bagian.length })) + '</b>' +
-      '</div>' +
+        '<span class="kb-titik">' + titik + '</span>' +
+        '<svg class="kb-panah" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" ' +
+          'stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m6 15 6-6 6 6"/></svg>' +
+      '</button>' +
       '<p class="kb-sebab">' + esc(T('bagi.sebab', {
         total, maks, drone: selectedDrone,
       })) + '</p>' +
@@ -589,6 +619,7 @@
     setHud('dist', fmtDist(m.dist));
     setHud('photos', m.numPhotos);
     gambarBatasWp();
+    gambarPanduan();
 
     $('#export-summary').innerHTML =
       `<b>${selectedDrone}</b><br>` +
@@ -634,58 +665,165 @@
     hideEmpty();
   }
 
-  /* ═══ DRAW ═══════════════════════════════════════════════════════ */
+  /* ═══ DRAW ═══════════════════════════════════════════════════════
+     Area digambar dengan editor sendiri (poly-editor.js), bukan
+     Leaflet.Draw — titiknya bisa diseret kapan saja seperti di DJI RC
+     Plus, dan semua keterangan tampil di bilah bawah, tidak lagi
+     berupa tooltip yang menutupi titik sebelumnya.
+     ═══════════════════════════════════════════════════════════════ */
   const polyStyle = { color: C.poly, fillColor: C.poly, fillOpacity: 0.14, weight: 2.6 };
 
   const drawBar = $('#draw-bar');
+  const fab = $('#fab-draw');
 
-  function stopDraw() {
-    if (drawHandler) {
-      drawHandler.disable();
-      drawHandler = null;
-    }
-    $('#btn-draw').classList.remove('active');
-    drawBar.classList.add('hidden');
+  /* Selama titik diseret, misi kecil dihitung ulang terus supaya
+     jalurnya ikut bergerak. Misi besar menunggu jari dilepas:
+     menghitung ribuan titik berkali-kali per detik membuat seretan
+     patah-patah. */
+  let liveTimer = null;
+  function updateLive() {
+    if (missionData && missionData.waypoints.length > 1500) return;
+    if (liveTimer) return;
+    liveTimer = setTimeout(() => {
+      liveTimer = null;
+      updateMission();
+    }, 90);
   }
 
-  function startDraw() {
+  let tampilTip = false;
+  let tipTimer = null;
+  let kedipTimer = null;
+
+  const editor = LMPoly.create(map, {
+    style: polyStyle,
+    onChange(final) {
+      if (!final) return updateLive();
+      clearTimeout(liveTimer);
+      liveTimer = null;
+      updateMission();
+    },
+    onFinish: () => areaJadi(),
+    onState: () => gambarBilah(),
+    onReject: (kode) => kedipBilah(T('draw.' + kode)),
+  });
+
+  /** Bilah bawah: petunjuk + tombol sesuai keadaan editor. */
+  function gambarBilah() {
+    const { mode, n, sel } = editor;
+    let judul = '';
+    let sub = '';
+    let tombol = [];
+    if (mode === 'draw') {
+      judul = T('draw.judulGambar');
+      sub = T(n >= 3 ? 'draw.subCukup' : 'draw.subKurang', { n });
+      // Titik terpilih: "Hapus titik" menggantikan "Urungkan", supaya
+      // tetap tiga tombol dan muat di layar HP.
+      tombol = [sel >= 0 ? 'hapus' : 'undo', 'cancel', 'done'];
+    } else if (mode === 'edit' && sel >= 0) {
+      judul = T('draw.judulPilih', { i: sel + 1 });
+      sub = T('draw.subPilih');
+      tombol = ['hapus', 'oke'];
+    } else if (mode === 'edit' && tampilTip) {
+      judul = T('draw.judulTip');
+      sub = T('draw.subTip');
+      tombol = ['oke'];
+    }
+
+    const aktif = !!judul;
+    drawBar.classList.toggle('hidden', !aktif);
+    document.body.classList.toggle('menggambar', mode === 'draw');
+    document.body.classList.toggle('bilah-aktif', aktif);
+    if (!aktif) return;
+
+    $('#db-judul').textContent = judul;
+    if (!kedipTimer) $('#db-sub').textContent = sub;
+    $$('#draw-bar [data-db]').forEach((b) => (b.hidden = !tombol.includes(b.dataset.db)));
+    $('#db-undo').disabled = n === 0;
+    $('#db-done').disabled = n < 3;
+    $('#db-hapus').disabled = mode === 'edit' && n <= 3;
+  }
+
+  /** Pesan singkat di bilah bawah — bukan toast yang menutupi peta. */
+  function kedipBilah(pesan) {
+    if (drawBar.classList.contains('hidden')) return toast(pesan, 'warn');
+    const sub = $('#db-sub');
+    sub.textContent = pesan;
+    sub.classList.add('galat');
+    clearTimeout(kedipTimer);
+    kedipTimer = setTimeout(() => {
+      kedipTimer = null;
+      sub.classList.remove('galat');
+      gambarBilah();
+    }, 2400);
+  }
+
+  function aturFab() {
+    fab.classList.toggle('hidden', !!currentPoly || editor.mode === 'draw');
+  }
+
+  /** Pastikan seluruh area terlihat di atas lembar bawah. */
+  function tampilkanArea(paksa) {
+    if (!currentPoly) return;
+    const b = currentPoly.getBounds();
+    const bawah = isMobile() ? (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--peek')) || 150) + 40 : 40;
+    const kiri = isMobile() ? 24 : 400;
+    if (!paksa) {
+      const sz = map.getSize();
+      const a = map.latLngToContainerPoint(b.getNorthWest());
+      const z = map.latLngToContainerPoint(b.getSouthEast());
+      if (a.x >= kiri && a.y >= 70 && z.x <= sz.x - 24 && z.y <= sz.y - bawah) return;
+    }
+    map.fitBounds(b, { paddingTopLeft: [kiri, 80], paddingBottomRight: [24, bawah] });
+  }
+
+  function mulaiGambar() {
     clearAll();
     hideEmpty();
-    const vxIcon = LMVertex.icon();
-    drawHandler = new L.Draw.Polygon(map, {
-      shapeOptions: polyStyle,
-      showArea: true,
-      allowIntersection: false,
-      icon: vxIcon,
-      touchIcon: vxIcon,
-    });
-    drawHandler.enable();
+    editor.mulai();
     $('#btn-draw').classList.add('active');
-    drawBar.classList.remove('hidden');
+    if (isMobile()) snapTo('min');
+    aturFab();
+  }
+
+  function batalGambar() {
+    editor.bersihkan();
+    $('#btn-draw').classList.remove('active');
     if (isMobile()) snapTo('peek');
+    aturFab();
+  }
+
+  function areaJadi() {
+    currentPoly = editor.shape;
+    $('#btn-draw').classList.remove('active');
+    updateMission();
+    showPane('param', { diam: true });
+    if (isMobile()) snapTo('peek');
+    tampilkanArea(false);
+    tampilTip = true;
+    clearTimeout(tipTimer);
+    tipTimer = setTimeout(() => {
+      tampilTip = false;
+      gambarBilah();
+    }, 8000);
+    gambarBilah();
+    aturFab();
   }
 
   function toggleDraw() {
-    if (drawHandler) stopDraw();
-    else startDraw();
+    if (editor.mode === 'draw') batalGambar();
+    else mulaiGambar();
   }
-  $('#db-cancel').addEventListener('click', stopDraw);
 
-  map.on(L.Draw.Event.CREATED, (e) => {
-    if (e.layerType !== 'polygon') return;
-    if (currentPoly) drawnItems.removeLayer(currentPoly);
-    currentPoly = e.layer;
-    currentPoly.setStyle(polyStyle);
-    drawnItems.addLayer(currentPoly);
-    currentPoly.on('edit', updateMission);
-    drawHandler = null;
-    stopDraw();
-    updateMission();
-    if (isMobile()) snapTo('half');
-    showPane('param');
+  $('#db-undo').addEventListener('click', () => editor.urungkan());
+  $('#db-hapus').addEventListener('click', () => editor.hapusTerpilih());
+  $('#db-cancel').addEventListener('click', batalGambar);
+  $('#db-done').addEventListener('click', () => editor.selesai());
+  $('#db-oke').addEventListener('click', () => {
+    tampilTip = false;
+    editor.lepasPilihan();
+    gambarBilah();
   });
-
-  map.on(L.Draw.Event.EDITED, updateMission);
+  fab.addEventListener('click', mulaiGambar);
 
   /* Kartu "belum ada area survei" hanya muncul sekali di awal — begitu
      ditutup atau begitu menggambar dimulai, tidak pernah tampil lagi. */
@@ -695,17 +833,18 @@
 
   function clearAll() {
     // Batalkan juga poligon yang masih setengah jadi, bukan cuma yang sudah tertutup.
-    stopDraw();
-    if (currentPoly) {
-      drawnItems.removeLayer(currentPoly);
-      currentPoly = null;
-    }
+    editor.bersihkan();
+    $('#btn-draw').classList.remove('active');
+    currentPoly = null;
+    tampilTip = false;
     if (flightLayer) {
       flightLayer.remove();
       flightLayer = null;
     }
     missionData = null;
     updateStats();
+    gambarBilah();
+    aturFab();
   }
 
   $('#btn-draw').addEventListener('click', toggleDraw);
@@ -777,13 +916,24 @@
      terakhir diam-diam tidak diterbangkan. Akibatnya sebagian area tidak
      terfoto, dan baru ketahuan saat pengolahan gagal menyatu.
 
-     Pemecahannya mengikuti batas JALUR, bukan sekadar memotong tiap N
-     titik: membelah jalur di tengah membuat drone berhenti di tengah
-     lintasan, dan bagian selanjutnya dimulai dari titik yang janggal.
+     Pemecahannya mengutamakan batas JALUR: membelah jalur di tengah
+     membuat drone pulang dari tengah lintasan. Tapi dengan batas 100
+     foto, memotong HANYA di batas jalur boros — jalur 55 foto berarti
+     tiap berkas cuma berisi satu jalur, dan misi 1.600 foto jadi 29
+     berkas. Jadi tiap bagian diisi seimbang mendekati batas, dipotong
+     di batas jalur terdekat kalau ada yang cukup dekat, dan di tengah
+     jalur kalau tidak ada.
      ═══════════════════════════════════════════════════════════════ */
 
-  /** Batas waypoint drone yang sedang dipilih. */
-  const batasWp = () => (CAM && CAM.maxWp) || 200;
+  /* Satu misi dibatasi 100 foto, di bawah batas teknis aplikasi
+     penerbang (200 di DJI Fly). Uji lapangan: misi 189 titik membuat
+     aplikasi di remote tersendat saat dibuka dan diterbangkan. Misi
+     yang lebih besar otomatis dipecah per jalur jadi beberapa berkas
+     berisi paling banyak 100 foto. */
+  const MAKS_FOTO_MISI = 100;
+
+  /** Batas foto per berkas misi untuk drone yang sedang dipilih. */
+  const batasWp = () => Math.min((CAM && CAM.maxWp) || 200, MAKS_FOTO_MISI);
 
   /**
    * @returns {Array<{wps:Array, mulai:number, selesai:number}>}
@@ -793,29 +943,34 @@
     const total = m.waypoints.length;
     if (total <= maks) return [{ wps: m.waypoints, mulai: 0, selesai: total }];
 
-    // Batas jalur, ditambah penutup di akhir supaya jalur terakhir ikut.
-    const batas = (m.stripAwal && m.stripAwal.length ? m.stripAwal : [0]).concat([total]);
+    const batasJalur = m.stripAwal && m.stripAwal.length ? m.stripAwal : [];
+    // Seberapa jauh dari titik potong ideal sebuah batas jalur masih
+    // dipilih. Lebih jauh dari ini, isi bagiannya jadi timpang.
+    const toleransi = Math.round(maks * 0.25);
 
     const bagian = [];
     let awal = 0;
-    for (let i = 1; i < batas.length; i++) {
-      const berikut = batas[i];
-      if (berikut - awal > maks) {
-        // Jalur sebelumnya adalah potongan terakhir yang masih muat.
-        const potong = batas[i - 1];
-        if (potong > awal) {
-          bagian.push({ wps: m.waypoints.slice(awal, potong), mulai: awal, selesai: potong });
-          awal = potong;
-        }
-        // Satu jalur sendirian lebih panjang dari batas — jarang, tapi
-        // mungkin pada area sangat panjang. Di sini terpaksa dibelah.
-        while (berikut - awal > maks) {
-          bagian.push({ wps: m.waypoints.slice(awal, awal + maks), mulai: awal, selesai: awal + maks });
-          awal += maks;
+    while (total - awal > maks) {
+      const sisaBagian = Math.ceil((total - awal) / maks);
+      const ideal = awal + Math.ceil((total - awal) / sisaBagian);
+      const atas = awal + maks;
+
+      let potong = -1;
+      let jarak = Infinity;
+      for (const bj of batasJalur) {
+        if (bj <= awal || bj > atas || bj < ideal - toleransi) continue;
+        const d = Math.abs(bj - ideal);
+        if (d < jarak) {
+          jarak = d;
+          potong = bj;
         }
       }
+      if (potong < 0) potong = Math.min(ideal, atas);
+
+      bagian.push({ wps: m.waypoints.slice(awal, potong), mulai: awal, selesai: potong });
+      awal = potong;
     }
-    if (awal < total) bagian.push({ wps: m.waypoints.slice(awal), mulai: awal, selesai: total });
+    bagian.push({ wps: m.waypoints.slice(awal), mulai: awal, selesai: total });
     return bagian;
   }
 
@@ -1127,6 +1282,7 @@
       `Sensor ${CAM.sw}×${CAM.sh} mm, lensa ${CAM.fl} mm, ${CAM.iw}×${CAM.ih} piksel.`;
     $('#export-format').innerHTML = T(isDji ? 'app.formatKmz' : 'app.formatJson');
     $('#export-label').textContent = T(isDji ? 'app.eksporKmz' : 'app.eksporJson');
+    gambarPanduan();
 
     updateMission();
   }
@@ -1152,12 +1308,14 @@
   function applyPolygon(pts) {
     if (!pts || pts.length < 3) return toast(T('msg.polygonTidakAda'), 'err');
     clearAll();
-    currentPoly = L.polygon(pts.map((p) => [p.lat, p.lng]), polyStyle);
-    drawnItems.addLayer(currentPoly);
-    currentPoly.on('edit', updateMission);
-    map.fitBounds(currentPoly.getBounds(), { padding: [60, 60] });
+    hideEmpty();
+    editor.setel(pts.map((p) => [p.lat, p.lng]));
+    currentPoly = editor.shape;
+    aturFab();
     updateMission();
-    showPane('param');
+    showPane('param', { diam: true });
+    if (isMobile()) snapTo('peek');
+    tampilkanArea(true);
     toast(T('msg.imporBerhasil'), 'ok');
   }
 
@@ -1393,8 +1551,12 @@ ${pms}
       const wpmz = zip.folder('wpmz');
       wpmz.file('template.kml', templateKml);
       wpmz.file('waylines.wpml', waylinesWpml);
+      // MIME KMZ harus disebut jelas. Bawaan JSZip "application/zip"
+      // membuat Chrome Android menambahkan ".zip" ke nama berkas, jadi
+      // yang terunduh "misi.kmz.zip" dan tidak dikenali DJI Fly.
       const blob = await zip.generateAsync({
         type: 'blob',
+        mimeType: 'application/vnd.google-earth.kmz',
         compression: 'DEFLATE',
         compressionOptions: { level: 9 },
       });
@@ -1497,6 +1659,69 @@ ${pms}
     toast(T('msg.rincianUnduh'), 'ok');
   }
 
+  /* ═══ PANDUAN MEMAKAI BERKAS DI DRONE ═══════════════════════════
+     Langkahnya mengikuti video tutorial per drone: buat rute wadah di
+     aplikasi penerbang, lalu timpa berkasnya dengan misi Ukurra lewat
+     laptop. Teksnya menyesuaikan drone yang dipilih (DJI RC 2 atau HP,
+     DJI Fly atau Potensic Eve) dan jumlah bagian misinya. */
+  const FOLDER_MISI = {
+    dji: ['Internal shared storage', 'Android', 'data', 'dji.go.v5', 'files', 'waypoint'],
+    potensic: ['Internal shared storage', 'Android', 'data', 'com.ipotensic.atom', 'files', 'Waypoint'],
+  };
+
+  function gambarPanduan() {
+    const kotak = $('#panduan');
+    if (!kotak) return;
+    const jenis = CAM.type === 'potensic' ? 'potensic' : 'dji';
+    const k = jenis === 'dji' ? 'dji' : 'pot';
+    const pakaiHp = jenis === 'potensic' || CAM.rc === 'hp';
+    const folder = FOLDER_MISI[jenis];
+    const tebal = new Set([3, 5]);
+    const jalur = folder.map((f, i) => (tebal.has(i) ? '<b>' + esc(f) + '</b>' : esc(f))).join('<i>›</i>');
+
+    $('#pandu-judul').textContent = T('pandu.judul', { drone: selectedDrone });
+    const langkah = [
+      T('pandu.' + k + '.1'),
+      T('pandu.' + k + '.2'),
+      T(pakaiHp ? 'pandu.hubHp' : 'pandu.hubRc'),
+      T('pandu.folder') +
+        '<div class="pandu-folder"><code>' + jalur + '</code>' +
+        '<button type="button" class="pandu-salin" data-salin="' + esc(folder.slice(1).join('/')) + '">' +
+        esc(T('pandu.salin')) + '</button></div>',
+      T('pandu.' + k + '.5'),
+      T(jenis === 'dji' ? (pakaiHp ? 'pandu.dji.6hp' : 'pandu.dji.6rc') : 'pandu.pot.6'),
+    ];
+    const n = missionData ? pecahMisi(missionData, batasWp()).length : 1;
+    kotak.innerHTML =
+      (n > 1 ? '<div class="pandu-bagian">' + T('pandu.bagian', { n }) + '</div>' : '') +
+      '<ol class="pandu-langkah">' + langkah.map((l) => '<li>' + l + '</li>').join('') + '</ol>';
+  }
+
+  document.addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-salin]');
+    if (!b) return;
+    try {
+      await navigator.clipboard.writeText(b.dataset.salin);
+      toast(T('pandu.disalin'), 'ok');
+    } catch (err) {
+      toast(b.dataset.salin);
+    }
+  });
+
+  /** Buka tab Ekspor dan arahkan ke panduan. */
+  function bukaPanduan() {
+    showPane('export');
+    const g = $('#grp-panduan');
+    requestAnimationFrame(() => {
+      const body = $('.dock-body');
+      body.scrollTop = g.offsetTop - body.offsetTop - 8;
+      g.classList.remove('sorot');
+      void g.offsetWidth;
+      g.classList.add('sorot');
+    });
+  }
+  $('#btn-panduan').addEventListener('click', bukaPanduan);
+
   /** Semua ekspor lewat gerbang kuota uji coba. */
   async function runExport(fn) {
     if (!missionData) {
@@ -1524,10 +1749,15 @@ ${pms}
     };
 
     // Jatah baru dipotong setelah ekspornya benar-benar berhasil.
+    let berhasil = false;
     await LMQuota.spend('missions', async () => {
       await jalankan();
       simpanMisi();
+      berhasil = true;
     }, (kind) => LMUpgrade.show(kind));
+    // Setelah berkas misi terunduh, langsung tunjukkan langkah
+    // memasangnya di drone — itu yang dicari pengguna berikutnya.
+    if (berhasil && (fn === exportWPMZ || fn === exportPotensicJSON)) bukaPanduan();
     paintQuota();
   }
 
@@ -1558,7 +1788,7 @@ ${pms}
   const PANE_KEY = { drone: 'app.drone', area: 'app.area', param: 'app.param', export: 'app.export' };
   let activePane = 'drone';
 
-  function showPane(name) {
+  function showPane(name, opsi) {
     activePane = name;
     $$('.pane').forEach((p) => p.classList.toggle('active', p.id === 'pane-' + name));
     $$('.rail-btn').forEach((b) => b.classList.toggle('active', b.dataset.pane === name));
@@ -1571,12 +1801,13 @@ ${pms}
     // (mis. tombol "Gambar Poligon") tampak hilang/tertutup.
     $('.dock-body').scrollTop = 0;
 
-    if (isMobile()) {
-      // Pane Parameter paling panjang (Terbang, Overlap/Sidelap,
-      // Safety, Kamera) — di posisi "half" bagian bawahnya terpotong.
-      // Buka penuh supaya semua field kebagian ruang.
-      if (name === 'param') snapTo('full');
-      else if (sheetState === 'peek') snapTo('half');
+    // Di HP lembar dibuka setengah, TIDAK penuh: peta dan jalur misi
+    // harus tetap terlihat saat parameter diubah. Isi yang lebih
+    // panjang cukup digulir, atau lembarnya ditarik ke atas sendiri.
+    // {diam:true} = ganti tab tanpa menggeser lembar (dipakai setelah
+    // area jadi, supaya peta tidak langsung tertutup).
+    if (isMobile() && !(opsi && opsi.diam)) {
+      if (sheetState === 'peek' || sheetState === 'min') snapTo('half');
     }
   }
 
@@ -1613,8 +1844,11 @@ ${pms}
   function snapPoints() {
     const h = dock.offsetHeight;
     return {
+      // min = lembar disembunyikan seluruhnya selama menggambar area,
+      // supaya seluruh layar bisa dipakai menandai titik.
+      min: h + 12,
       peek: h - headHeight(),
-      half: Math.max(0, h - Math.round(window.innerHeight * 0.52)),
+      half: Math.max(0, h - Math.round(window.innerHeight * 0.5)),
       full: 0,
     };
   }
@@ -1622,10 +1856,14 @@ ${pms}
   function snapTo(state) {
     if (!isMobile()) return;
     sheetState = state;
-    dock.dataset.sheet = state; // dipakai CSS untuk tombol tutup — lihat .dock-close
+    dock.dataset.sheet = state;
+    document.body.classList.toggle('lembar-penuh', state === 'full');
     const y = snapPoints()[state];
     dock.style.setProperty('--sheet-y', y + 'px');
-    document.documentElement.style.setProperty('--peek', headHeight() + 'px');
+    // --peek = tinggi lembar yang terlihat dari bawah; dipakai kendali
+    // peta dan bilah gambar supaya selalu tepat di atas lembar.
+    const terlihat = state === 'min' ? 0 : state === 'half' ? dock.offsetHeight - y : headHeight();
+    document.documentElement.style.setProperty('--peek', terlihat + 'px');
   }
 
   let dragStartY = 0,
@@ -1668,6 +1906,7 @@ ${pms}
     let best = 'half',
       bestDist = Infinity;
     Object.entries(pts).forEach(([k, v]) => {
+      if (k === 'min') return;   // hanya dipakai saat menggambar
       const d = Math.abs(v - current);
       if (d < bestDist) {
         bestDist = d;
@@ -1829,7 +2068,9 @@ ${pms}
     } else {
       gate.classList.remove('hidden');
     }
-    if (isMobile()) requestAnimationFrame(() => snapTo('half'));
+    // Mulai dari lembar terlipat: peta dan tombol "Gambar Area" yang
+    // pertama terlihat, bukan daftar drone yang menutupi separuh layar.
+    if (isMobile()) requestAnimationFrame(() => snapTo(currentPoly ? 'half' : 'peek'));
   });
 
   if ('serviceWorker' in navigator) {
@@ -1851,7 +2092,7 @@ ${pms}
     let sudahDikendalikan = !!navigator.serviceWorker.controller;
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       if (!sudahDikendalikan) { sudahDikendalikan = true; return; }
-      if (!currentPoly) location.reload();
+      if (!currentPoly && editor.mode !== 'draw') location.reload();
     });
   }
 })();

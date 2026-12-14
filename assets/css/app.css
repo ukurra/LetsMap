@@ -24,7 +24,6 @@ html,body{height:100%;overflow:hidden;overscroll-behavior:none}
 .leaflet-bar a:hover{background:var(--accent-wash)!important;color:var(--accent-d)!important}
 .leaflet-bar a:first-child{border-radius:9px 9px 0 0!important}
 .leaflet-bar a:last-child{border-radius:0 0 9px 9px!important}
-.leaflet-draw{display:none!important}
 
 .leaflet-tooltip{
   background:var(--text)!important;color:#fff!important;
@@ -354,30 +353,101 @@ input[type=range]::-moz-range-thumb{
 .drone-opt .check{width:17px;height:17px;flex-shrink:0;color:var(--accent);opacity:0;transition:opacity .16s}
 .drone-opt.active .check{opacity:1}
 
-.dock-foot{padding:0 16px 16px;flex-shrink:0}
-#btn-export{width:100%}
+.dock-foot{padding:0 16px 16px;flex-shrink:0;display:flex;gap:8px}
+#btn-export{flex:1;min-width:0}
+#btn-panduan{flex-shrink:0;padding-left:16px;padding-right:16px}
 
-/* ═══ TOOLBAR SAAT MENGGAMBAR ══════════════════════════════════════ */
+/* ═══ PANDUAN MEMAKAI BERKAS DI DRONE ══════════════════════════════ */
+#grp-panduan.sorot{animation:sorotPandu 1.6s ease}
+@keyframes sorotPandu{0%,40%{box-shadow:0 0 0 3px var(--accent-wash);border-radius:12px}100%{box-shadow:none}}
+.pandu-bagian{
+  margin-top:9px;padding:9px 11px;border-radius:9px;
+  background:#FFFBEB;border:1px solid #FDE68A;
+  font-size:11.5px;color:#92400E;line-height:1.55;
+}
+.pandu-langkah{list-style:none;margin:10px 0 0;padding:0;counter-reset:pl;display:flex;flex-direction:column;gap:9px}
+.pandu-langkah li{
+  position:relative;padding-left:30px;counter-increment:pl;
+  font-size:12px;color:var(--dim);line-height:1.55;
+}
+.pandu-langkah li b{color:var(--text)}
+.pandu-langkah li::before{
+  content:counter(pl);position:absolute;left:0;top:-1px;
+  width:21px;height:21px;border-radius:50%;
+  display:grid;place-items:center;
+  background:var(--accent-wash);color:var(--accent-d);
+  font-size:11px;font-weight:800;
+}
+.pandu-folder{
+  margin-top:7px;padding:8px 9px 8px 10px;border-radius:9px;
+  background:var(--text);color:#E2E8F0;
+  display:flex;align-items:center;gap:8px;
+}
+.pandu-folder code{
+  flex:1;min-width:0;font-family:var(--mono);font-size:10.5px;line-height:1.6;
+  word-break:break-word;
+}
+.pandu-folder code i{font-style:normal;color:#64748B;padding:0 2px}
+.pandu-folder code b{color:#7DD3FC;font-weight:600}
+.pandu-salin{
+  flex-shrink:0;padding:5px 9px;border-radius:7px;
+  background:rgba(255,255,255,.12);color:#fff;font-size:10.5px;font-weight:700;
+}
+.pandu-salin:hover{background:rgba(255,255,255,.22)}
+
+/* ═══ BILAH SAAT MENGGAMBAR / MENGUBAH AREA ═══════════════════════
+   Semua petunjuk menggambar ada di sini, di bawah — bukan tooltip di
+   samping titik yang menutupi jalur. */
 #draw-bar{
   position:fixed;left:50%;transform:translateX(-50%);
-  bottom:68px;z-index:690;
-  display:flex;align-items:center;gap:7px;
-  padding:7px;border-radius:var(--r-pill);
+  bottom:24px;z-index:690;width:min(560px,calc(100% - 24px));
+  display:flex;align-items:center;gap:12px;
+  padding:9px 9px 9px 16px;border-radius:16px;
   background:var(--surface);border:1px solid var(--line);
   box-shadow:var(--shadow-lg);
 }
 #draw-bar.hidden{display:none}
+.db-info{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.db-info b{font-size:13px;font-weight:800;line-height:1.3}
+.db-info span{font-size:11.5px;color:var(--dim);line-height:1.35}
+.db-info span.galat{color:var(--danger);font-weight:700}
+.db-aksi{display:flex;gap:6px;flex-shrink:0}
 .db-btn{
-  display:flex;align-items:center;gap:6px;
-  padding:8px 14px;border-radius:var(--r-pill);
+  display:flex;align-items:center;justify-content:center;gap:6px;
+  padding:9px 13px;border-radius:11px;
   background:var(--surface-2);border:1px solid var(--line);
   font-size:12.5px;font-weight:700;color:var(--text);
   white-space:nowrap;
   transition:background .18s, border-color .18s, color .18s;
 }
+.db-btn[hidden]{display:none}
 .db-btn:hover:not(:disabled){background:var(--accent-wash);border-color:var(--accent);color:var(--accent-d)}
 .db-btn:disabled{opacity:.4;cursor:not-allowed}
-.db-btn.danger:hover{background:#FEF2F2;border-color:var(--danger);color:var(--danger)}
+.db-btn.danger{color:var(--danger)}
+.db-btn.danger:hover:not(:disabled){background:#FEF2F2;border-color:var(--danger);color:var(--danger)}
+.db-btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.db-btn.primary:hover:not(:disabled){background:var(--accent-d);border-color:var(--accent-d);color:#fff}
+
+/* Kotak "Foto" di baris statistik hanya untuk HP; di desktop jumlah
+   foto sudah tampil besar di atasnya. */
+.ss-foto{display:none}
+
+/* Pesan panjang (mis. "terlalu banyak foto") membungkus ke beberapa
+   baris — sudut pil 999px membuatnya jadi gumpalan bulat. */
+#toast{border-radius:14px;text-align:center;line-height:1.45}
+@media (min-width:861px){body.bilah-aktif #toast{bottom:118px}}
+
+/* Tombol utama "Gambar Area" — hanya di HP, saat belum ada area. */
+#fab-draw{
+  position:fixed;left:50%;transform:translateX(-50%);z-index:670;
+  bottom:calc(var(--peek,150px) + 44px);
+  display:none;align-items:center;gap:9px;
+  padding:13px 22px;border-radius:var(--r-pill);
+  background:var(--accent);color:#fff;
+  font-size:14px;font-weight:800;white-space:nowrap;
+  box-shadow:0 6px 20px rgba(14,165,233,.38);
+}
+#fab-draw:active{transform:translateX(-50%) translateY(1px)}
 
 /* ═══ HUD ══════════════════════════════════════════════════════════ */
 /* ── kartu keterangan pemecahan misi ──
@@ -402,8 +472,21 @@ input[type=range]::-moz-range-thumb{
 }
 #kartu-bagi[hidden]{display:none}
 .kb-kepala,.kb-sebab,.kb-kaki{flex-shrink:0}
-.kb-kepala{display:flex;align-items:flex-start;gap:8px}
+.kb-kepala{
+  display:flex;align-items:center;gap:8px;width:100%;text-align:left;
+  background:none;border:none;padding:0;cursor:pointer;color:var(--text);
+}
 .kb-kepala b{flex:1;font-size:12.5px;font-weight:800;line-height:1.3;color:var(--text)}
+.kb-titik{display:flex;gap:3px;flex-shrink:0}
+.kb-titik i{width:8px;height:8px;border-radius:50%;border:1px solid rgba(0,0,0,.2)}
+.kb-panah{flex-shrink:0;color:var(--dim-2);transition:transform .2s}
+#kartu-bagi.ringkas .kb-panah{transform:rotate(180deg)}
+#kartu-bagi.ringkas{padding:8px 11px;width:auto;max-width:calc(100% - 90px)}
+#kartu-bagi.ringkas .kb-kepala b{white-space:nowrap;font-size:12px}
+#kartu-bagi.ringkas .kb-sebab,
+#kartu-bagi.ringkas .kb-legenda,
+#kartu-bagi.ringkas .kb-kaki{display:none}
+#kartu-bagi:not(.ringkas) .kb-titik{display:none}
 .kb-sebab{margin:5px 0 9px;font-size:11px;color:var(--dim);line-height:1.5}
 .kb-legenda{
   display:flex;flex-direction:column;gap:4px;
@@ -430,7 +513,8 @@ input[type=range]::-moz-range-thumb{
 @media (max-width:860px){
   /* Di HP kartunya mengecil supaya tidak menutupi peta. */
   #kartu-bagi{
-    right:10px;top:calc(60px + var(--sat,0px));width:198px;padding:10px 11px;
+    /* Kiri atas: kanan atas sudah dipakai tombol basemap. */
+    left:12px;right:auto;top:calc(62px + var(--sat,0px));width:206px;padding:10px 11px;
     /* Di HP lembar bawah naik sampai separuh layar, jadi ruang yang
        disisakan lebih besar. */
     max-height:calc(100vh - 60px - var(--sat,0px) - 190px);
@@ -517,6 +601,29 @@ input[type=range]::-moz-range-thumb{
   #empty .empty-ringkas{display:block}
   #empty .modal-x{top:8px;right:8px}
 
+  /* Kartu "belum ada area" diganti tombol Gambar Area di atas lembar. */
+  #empty{display:none!important}
+  #fab-draw{display:flex}
+  #fab-draw.hidden{display:none}
+  /* Lembar ditarik penuh: tombol basemap disembunyikan supaya tidak
+     menimpa statistik di bagian atas lembar. */
+  body.lembar-penuh .seg{display:none}
+  body.menggambar #fab-draw{display:none}
+
+  /* Zoom cukup dengan cubit; tombol +/− hanya menutupi peta. */
+  .leaflet-control-zoom{display:none}
+
+  /* Toast di atas, di bawah bilah pencarian — tidak menutupi tombol
+     ekspor atau lembar bawah. */
+  #toast{
+    top:calc(64px + var(--sat));bottom:auto;
+    transform:translateX(-50%) translateY(-10px);
+    width:max-content;max-width:calc(100% - 24px);
+    border-radius:13px;padding:10px 15px;
+    font-size:12.5px;line-height:1.45;text-align:center;
+  }
+  #toast.show{transform:translateX(-50%) translateY(0)}
+
   /* ── bottom sheet ── */
   #dock{
     left:0;right:0;bottom:0;top:auto;width:auto;
@@ -540,27 +647,46 @@ input[type=range]::-moz-range-thumb{
   }
   #dock.dragging .dock-grip::before{background:var(--accent)}
 
-  .dock-head{padding:0 16px}
-  .dock-title{margin-bottom:11px}
+  .dock-head{padding:0 14px}
+  /* Judul panel sama dengan tab yang aktif, jadi di HP disembunyikan.
+     Bersama statistik yang dipadatkan jadi satu baris, bagian lembar
+     yang selalu terlihat turun dari ~330px jadi ~150px. */
+  .dock-title{display:none}
+  .ss-hero{display:none}
+  .stats-strip{gap:5px;padding-bottom:9px}
+  .ss{padding:6px 2px}
+  .ss-val{font-size:12.5px}
+  .ss-lbl{font-size:7.5px}
+  .ss-jalur{display:none}
+  .ss-foto{display:block;background:var(--accent);border-color:var(--accent)}
+  .ss-foto .ss-val,.ss-foto .ss-lbl{color:#fff}
 
-  /* Tombol tutup hanya berguna saat lembar ditarik penuh ke atas —
-     saat "di bawah" (peek/half), menarik gagang ke bawah sudah cukup,
-     dan tombolnya cuma makan tempat di sebelah judul. */
-  .dock-close{display:none}
-  #dock[data-sheet="full"] .dock-close{display:grid}
-
-  .m-tabs{display:flex;gap:6px;margin-top:10px;padding:0 0 13px;overflow-x:auto;scrollbar-width:none}
+  .m-tabs{display:flex;gap:6px;margin-top:9px;padding:0 0 10px;overflow-x:auto;scrollbar-width:none}
   .m-tabs::-webkit-scrollbar{display:none}
   .m-tabs button{
-    flex-shrink:0;padding:8px 15px;border-radius:var(--r-pill);
+    flex:1 0 auto;padding:8px 13px;border-radius:var(--r-pill);
     background:var(--surface-2);border:1px solid var(--line);
     font-size:12.5px;font-weight:700;color:var(--dim);
     transition:background .18s, color .18s, border-color .18s;
   }
   .m-tabs button.active{background:var(--accent);border-color:var(--accent);color:#fff}
 
-  .dock-body{padding:14px 16px 10px}
-  .dock-foot{padding:0 16px calc(16px + var(--sab))}
+  .dock-body{padding:12px 14px calc(var(--sheet-y,0px) + 12px)}
+  /* Tombol ekspor selalu menempel di tepi bawah LAYAR, bukan di dasar
+     lembar. Lembarnya digeser turun sejauh --sheet-y, jadi tanpa ini
+     tombolnya ikut terdorong keluar layar dan hanya terlihat saat
+     lembar ditarik penuh. Isi lembar diberi ruang sebesar geseran itu
+     supaya baris terakhirnya tetap bisa digulir ke atas tombol. */
+  .dock-foot{
+    padding:10px 14px calc(12px + var(--sab));
+    background:var(--surface);border-top:1px solid var(--line);
+    transform:translateY(calc(-1 * var(--sheet-y,0px)));
+    transition:transform .34s var(--ease);
+    position:relative;z-index:2;
+  }
+  #dock.dragging .dock-foot{transition:none}
+  #dock[data-sheet="peek"] .dock-foot{visibility:hidden}
+
 
   /* target sentuh lebih besar */
   .field input[type=number],.field select{padding:12px 14px;font-size:15px}
@@ -569,47 +695,64 @@ input[type=range]::-moz-range-thumb{
   input[type=range]{height:8px}
   input[type=range]::-webkit-slider-thumb{width:23px;height:23px}
 
-  .leaflet-bottom.leaflet-right{bottom:calc(var(--peek,150px) + 8px)}
+  .leaflet-bottom.leaflet-right{bottom:calc(var(--peek,150px) + 8px);transition:bottom .3s var(--ease)}
+  body.bilah-aktif .leaflet-bottom.leaflet-right{bottom:calc(var(--peek,150px) + 84px)}
+  body.menggambar .leaflet-bottom.leaflet-right{bottom:calc(var(--sab) + 128px)}
+  body.menggambar .leaflet-control-attribution{display:none}
 
+  /* Bilah gambar. Saat menggambar: petunjuk di atas, tiga tombol
+     selebar layar di bawah. Saat mengubah area: satu baris ringkas. */
   #draw-bar{
-    bottom:calc(var(--peek,150px) + 14px);
-    left:12px;right:12px;transform:none;
-    padding:7px;justify-content:center;
+    bottom:calc(var(--peek,150px) + 10px);
+    left:10px;right:10px;width:auto;transform:none;
+    padding:9px 9px 9px 13px;gap:10px;
   }
-    .db-btn{flex:1;justify-content:center}
+  body.menggambar #draw-bar{
+    bottom:calc(10px + var(--sab));
+    flex-direction:column;align-items:stretch;gap:8px;padding:10px;
+  }
+  body.menggambar .db-info{padding:0 4px}
+  .db-info b{font-size:12.5px}
+  .db-info span{font-size:11px}
+  .db-btn{padding:10px 11px;font-size:12.5px;gap:5px}
+  .db-btn svg{flex-shrink:0}
+  body.menggambar .db-btn{flex:1;padding:11px 6px}
+  body.bilah-aktif .leaflet-control-attribution{display:none}
 }
 
 @media (min-width:861px){
   .m-tabs{display:none}
 }
 
-/* ═══ VERTEX SAAT MENGGAMBAR ═══════════════════════════════════════ */
-.lm-vertex{background:none;border:none}
-.lm-vertex .lm-vx-box{
-  position:absolute;inset:0;
-  background:#fff;border:2px solid var(--accent);border-radius:3px;
-  box-shadow:0 1px 3px rgba(23,41,60,.25);
+/* ═══ TITIK SUDUT AREA (poly-editor.js) ═══════════════════════════
+   Ikon 36px untuk sasaran sentuh, titik yang terlihat hanya 16px. */
+.pe-vx{background:none;border:none;cursor:grab}
+.pe-vx span{
+  position:absolute;left:50%;top:50%;width:16px;height:16px;
+  transform:translate(-50%,-50%);border-radius:50%;
+  background:#fff;border:3px solid var(--accent);
+  box-shadow:0 1px 5px rgba(23,41,60,.45);
+  transition:width .12s, height .12s, background .12s;
 }
-/* Tombol hanya ada pada titik terbaru; titik lain dibiarkan polos supaya
-   titik pertama tetap mudah diklik saat menutup poligon. */
-.lm-vertex .lm-vx,
-.lm-vertex .lm-ok{display:none}
-.lm-vertex.lm-vertex-last .lm-vx,
-.lm-vertex.lm-vertex-last.lm-can-finish .lm-ok{
-  position:absolute;top:-9px;
-  width:16px;height:16px;border-radius:50%;
-  display:grid;place-items:center;
-  color:#fff;border:1.5px solid #fff;
-  box-shadow:0 1px 4px rgba(23,41,60,.35);
-  cursor:pointer;padding:0;
+.pe-vx.pe-akhir span{background:var(--accent)}
+.pe-vx.pe-sel span{width:22px;height:22px;background:#F59E0B;border-color:#fff}
+/* Titik pertama berdenyut saat poligon sudah bisa ditutup. */
+.pe-vx.pe-tutup span{width:20px;height:20px;background:var(--ok);border-color:#fff}
+.pe-vx.pe-tutup::after{
+  content:'';position:absolute;left:50%;top:50%;width:34px;height:34px;
+  transform:translate(-50%,-50%);border-radius:50%;
+  border:2px solid var(--ok);animation:peDenyut 1.4s ease-out infinite;
 }
-/* minus di kiri atas, ceklis di kanan atas */
-.lm-vertex.lm-vertex-last .lm-vx{left:-9px;background:var(--danger)}
-.lm-vertex.lm-vertex-last.lm-can-finish .lm-ok{right:-9px;background:var(--ok)}
-.lm-vertex .lm-vx svg,
-.lm-vertex .lm-ok svg{width:11px;height:11px}
-.lm-vertex.lm-vertex-last .lm-vx:hover{background:#B91C1C}
-.lm-vertex.lm-vertex-last.lm-can-finish .lm-ok:hover{background:#047857}
+@keyframes peDenyut{0%{opacity:.9;transform:translate(-50%,-50%) scale(.6)}100%{opacity:0;transform:translate(-50%,-50%) scale(1.25)}}
+.leaflet-dragging .pe-vx{cursor:grabbing}
+
+.pe-mid{background:none;border:none}
+.pe-mid svg{
+  position:absolute;left:50%;top:50%;width:20px;height:20px;padding:4px;
+  transform:translate(-50%,-50%);border-radius:50%;
+  background:rgba(255,255,255,.9);color:var(--accent-d);
+  box-shadow:0 1px 4px rgba(23,41,60,.4);
+}
 
 /* Peringatan batas waypoint. Sengaja mencolok: kegagalannya diam —
    berkasnya diterima, lalu sebagian area tidak pernah terfoto. */

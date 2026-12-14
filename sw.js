@@ -7,7 +7,7 @@
    • Nominatim  : selalu online, tidak pernah di-cache
    ═══════════════════════════════════════════════════════════════════ */
 
-const VERSION = 'v42';
+const VERSION = 'v43';
 const SHELL = `ukurra-shell-${VERSION}`;
 const VENDOR = `ukurra-vendor-${VERSION}`;
 const TILES = `ukurra-tiles-${VERSION}`;
@@ -42,7 +42,7 @@ const SHELL_FILES = [
   './assets/js/landing.js',
   './assets/js/quota.js',
   './assets/js/upgrade.js',
-  './assets/js/vertex-tools.js',
+  './assets/js/poly-editor.js',
   './assets/js/app.js',
   './assets/icons/favicon-32.png',
   './assets/icons/icon-192.png',

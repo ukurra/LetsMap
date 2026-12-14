@@ -32,16 +32,21 @@ window.LM_CONFIG = {
 
    Angka 200 terkonfirmasi untuk Mavic 4 Pro di DJI Fly. Model lain
    memakai angka yang sama sebagai batas aman — tolong diverifikasi
-   per model sebelum dijadikan janji ke pengguna.
+   per model sebelum dijadikan janji ke pengguna. Perencana sendiri
+   memakai batas yang lebih ketat (100 foto per berkas, lihat
+   MAKS_FOTO_MISI di app.js) supaya aplikasi di remote tetap lancar.
+
+   rc = perangkat kendali untuk panduan memasang misi. Bawaan 'rc2'
+   (DJI RC 2, layar sendiri); 'hp' = remote tanpa layar + HP Android.
    ═══════════════════════════════════════════════════════════════════ */
 
 window.DRONES = {
   'DJI Lito X1':         {speed:12.7,sw:6.4,  sh:4.8,  iw:4056,ih:3040,fl:4.5, battMin:25,type:'dji',      mp:12,maxWp:200},
   'DJI Air 3':           {speed:12.7,sw:6.17, sh:4.63, iw:8064,ih:6048,fl:6.7, battMin:35,type:'dji',      mp:48,maxWp:200},
   'DJI Air 3S':          {speed:12.8,sw:13.2, sh:8.8,  iw:8192,ih:5464,fl:8.0, battMin:38,type:'dji',      mp:50,maxWp:200},
-  'DJI Mavic 3':         {speed:12.8,sw:17.3, sh:13.0, iw:5280,ih:3956,fl:12.3,battMin:40,type:'dji',      mp:20,maxWp:200},
-  'DJI Mavic 3 Classic': {speed:12.8,sw:17.3, sh:13.0, iw:5280,ih:3956,fl:12.3,battMin:40,type:'dji',      mp:20,maxWp:200},
-  'DJI Mavic 3 Pro':     {speed:12.8,sw:17.3, sh:13.0, iw:5280,ih:3956,fl:12.3,battMin:40,type:'dji',      mp:20,maxWp:200},
+  'DJI Mavic 3':         {speed:12.8,sw:17.3, sh:13.0, iw:5280,ih:3956,fl:12.3,battMin:40,type:'dji',      mp:20,maxWp:200,rc:'hp'},
+  'DJI Mavic 3 Classic': {speed:12.8,sw:17.3, sh:13.0, iw:5280,ih:3956,fl:12.3,battMin:40,type:'dji',      mp:20,maxWp:200,rc:'hp'},
+  'DJI Mavic 3 Pro':     {speed:12.8,sw:17.3, sh:13.0, iw:5280,ih:3956,fl:12.3,battMin:40,type:'dji',      mp:20,maxWp:200,rc:'hp'},
   'DJI Mavic 4 Pro':     {speed:11.0,sw:17.3, sh:13.0, iw:8064,ih:6048,fl:12.5,battMin:40,type:'dji',      mp:100,maxWp:200},
   'DJI Mini 4 Pro':      {speed:12.7,sw:6.17, sh:4.63, iw:8064,ih:6048,fl:6.7, battMin:28,type:'dji',      mp:48,maxWp:200},
   'DJI Mini 5 Pro':      {speed:12.8,sw:6.17, sh:4.63, iw:8064,ih:6048,fl:6.7, battMin:30,type:'dji',      mp:50,maxWp:200},
