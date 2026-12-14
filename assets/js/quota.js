@@ -21,9 +21,18 @@ window.LMQuota = (() => {
 
   const db = () => (window.LMAuth && window.LMAuth.db) || null;
 
-  /** true kalau langganannya masih aktif. */
+  /** true kalau langganannya masih aktif.
+   *
+   *  'organisasi' juga berlangganan — dulu hanya 'pro' yang diakui,
+   *  sehingga akun Organisasi (dan anggota timnya) diperlakukan sebagai
+   *  uji coba dan disuruh membayar setelah 2 misi. Ukurra Studio sejak
+   *  awal mengakui keduanya; web kini disamakan. Nilainya juga
+   *  dinormalkan, karena paket bisa diisi manual lewat dasbor ("Pro",
+   *  "pro " dsb.). */
+  const PAKET_BAYAR = new Set(['pro', 'organisasi']);
   function isPro(row) {
-    if (!row || row.plan !== 'pro') return false;
+    const plan = row && String(row.plan || '').trim().toLowerCase();
+    if (!plan || !PAKET_BAYAR.has(plan)) return false;
     if (!row.pro_until) return true; // lifetime
     return new Date(row.pro_until).getTime() > Date.now();
   }
@@ -48,10 +57,11 @@ window.LMQuota = (() => {
       .maybeSingle();
 
     if (error) {
-      // Jangan kunci pengguna karena gangguan jaringan.
+      // Jangan kunci pengguna karena gangguan jaringan — dan jangan
+      // simpan hasil gagal ini, supaya pemanggilan berikutnya mencoba
+      // membaca profil lagi alih-alih terus menganggapnya uji coba.
       console.warn('[quota] gagal membaca profil:', error.message);
-      cache = { plan: 'unknown', pro: false, missions: 0, projects: 0, degraded: true };
-      return cache;
+      return { plan: 'unknown', pro: false, missions: 0, projects: 0, degraded: true };
     }
 
     const row = data || {};
@@ -80,11 +90,16 @@ window.LMQuota = (() => {
    * jatah pengguna tidak ikut terpotong.
    */
   async function spend(kind, run, onBlocked) {
-    const s = await load();
+    let s = await load();
 
-    if (!s.unlimited && !s.pro) {
+    if (!s.unlimited && !s.pro && !s.degraded) {
+      // Sebelum menyuruh bayar, baca ulang status dari server. Status
+      // yang tersimpan di memori bisa basi — mis. langganan baru aktif
+      // atau paket diubah admin setelah halaman dibuka — dan pelanggan
+      // yang sah tidak boleh disodori tagihan karenanya.
+      if (LIMITS[kind] - (s[kind] || 0) <= 0) s = await load(true);
       const left = LIMITS[kind] - (s[kind] || 0);
-      if (left <= 0) {
+      if (!s.pro && !s.degraded && left <= 0) {
         if (onBlocked) onBlocked(kind, LIMITS[kind]);
         return false;
       }
@@ -93,7 +108,7 @@ window.LMQuota = (() => {
     const result = await run();
     if (result === false) return false; // pemanggil membatalkan
 
-    if (!s.unlimited && !s.pro) await record(kind);
+    if (!s.unlimited && !s.pro && !s.degraded) await record(kind);
     return true;
   }
 
