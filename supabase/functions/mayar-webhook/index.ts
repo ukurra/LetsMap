@@ -31,6 +31,36 @@ const PAKET: Record<string, { hari: number; label: string }> = {
 // dan diuji dengan transaksi sungguhan (sama seperti PAKET di atas).
 const ORGANISASI_PRODUCT_ID = '';
 
+const HARI_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Tentukan paket dan tanggal berakhir baru setelah pembayaran Standard.
+ *  - masih aktif  -> ditambahkan ke tanggal berakhir yang lama
+ *  - sudah habis / belum pernah -> dihitung dari sekarang
+ *  - aktif tanpa batas waktu -> lewati, jangan diturunkan
+ * Akun Organisasi yang berbatas tetap 'organisasi' (tidak diturunkan
+ * ke 'pro'), hanya tanggalnya yang diperpanjang.
+ */
+export function hitungMasaAktif(
+  profil: { plan?: string | null; pro_until?: string | null } | null,
+  hari: number,
+  sekarang: number
+): { lewati: true } | { lewati: false; plan: string; proUntil: string; dariSisa: boolean } {
+  const plan = String(profil?.plan ?? '').trim().toLowerCase();
+  const berbayar = plan === 'pro' || plan === 'organisasi';
+  if (berbayar && !profil?.pro_until) return { lewati: true };
+
+  const akhirLama = profil?.pro_until ? new Date(profil.pro_until).getTime() : NaN;
+  const dariSisa = berbayar && Number.isFinite(akhirLama) && akhirLama > sekarang;
+  const dasar = dariSisa ? akhirLama : sekarang;
+  return {
+    lewati: false,
+    plan: plan === 'organisasi' ? 'organisasi' : 'pro',
+    proUntil: new Date(dasar + hari * HARI_MS).toISOString(),
+    dariSisa,
+  };
+}
+
 function cocokAman(a: string, b: string): boolean {
   if (a.length !== b.length) return false;
   let beda = 0;
@@ -168,11 +198,38 @@ Deno.serve(async (req) => {
     console.error('[mayar-webhook] gagal catat log (lanjut aktivasi tetap jalan):', errLog.message);
   }
 
-  const proUntil = new Date(Date.now() + paket.hari * 24 * 60 * 60 * 1000).toISOString();
+  // Masa aktif baru dihitung dari TANGGAL BERAKHIR yang masih tersisa,
+  // bukan dari hari pembayaran. Dulu selalu dari hari ini, sehingga
+  // pelanggan yang memperpanjang lebih awal kehilangan sisa harinya —
+  // memperpanjang 5 hari sebelum habis = 5 hari hangus.
+  const { data: profil, error: errBaca } = await supabase
+    .from('profiles')
+    .select('plan, pro_until')
+    .eq('email', email)
+    .limit(1)
+    .maybeSingle();
+  if (errBaca) {
+    // Tetap aktifkan (dihitung dari hari ini) — lebih baik daripada
+    // pembayaran yang tidak menghasilkan apa-apa.
+    console.error('[mayar-webhook] gagal membaca profil, dihitung dari hari ini:', errBaca.message);
+  }
+
+  const putusan = hitungMasaAktif(profil, paket.hari, Date.now());
+  if (putusan.lewati) {
+    // Akun tanpa batas waktu (Pro selamanya / Organisasi tanpa tanggal)
+    // tidak boleh "diturunkan" jadi berbatas karena membeli paket
+    // Standard. Pembayarannya dicatat untuk ditindaklanjuti manual.
+    console.error(
+      '[mayar-webhook] akun sudah aktif TANPA batas waktu, tidak diubah — tindak lanjuti manual (refund?):',
+      email, 'plan:', profil?.plan, 'paket:', paket.label
+    );
+    return new Response('ok (already unlimited, unchanged)', { status: 200 });
+  }
+  const { plan: planBaru, proUntil } = putusan;
 
   const { data: updated, error: errUpdate } = await supabase
     .from('profiles')
-    .update({ plan: 'pro', pro_until: proUntil })
+    .update({ plan: planBaru, pro_until: proUntil })
     .eq('email', email)
     .select('id');
 
@@ -193,6 +250,9 @@ Deno.serve(async (req) => {
     return new Response('ok (no matching account, needs manual activation)', { status: 200 });
   }
 
-  console.log('[mayar-webhook] berhasil aktifkan Pro:', email, paket.label, 'sampai', proUntil);
+  console.log(
+    '[mayar-webhook] berhasil aktifkan', planBaru, ':', email, paket.label, 'sampai', proUntil,
+    putusan.dariSisa ? '(diperpanjang dari sisa masa aktif)' : '(dihitung dari hari ini)'
+  );
   return new Response('ok', { status: 200 });
 });

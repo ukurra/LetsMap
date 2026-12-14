@@ -1772,6 +1772,8 @@ ${pms}
     if (btn) {
       const sisa = await LMQuota.remaining('missions');
       btn.style.display = sisa === Infinity ? 'none' : '';
+      const st = LMQuota.status();
+      btn.querySelector('span').textContent = T(st && st.berakhir ? 'up.perpanjangBtn' : 'app.upgradeBtn');
     }
   }
 

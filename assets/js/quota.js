@@ -65,10 +65,17 @@ window.LMQuota = (() => {
     }
 
     const row = data || {};
+    const pro = isPro(row);
+    const planBersih = String(row.plan || '').trim().toLowerCase();
     cache = {
       plan: row.plan || 'free',
-      pro: isPro(row),
+      pro,
       proUntil: row.pro_until || null,
+      // Pernah berlangganan tapi masa aktifnya sudah lewat. Dibedakan
+      // dari akun uji coba supaya pesannya "langganan berakhir, perpanjang",
+      // bukan "jatah uji coba habis" — yang membuat pelanggan lama
+      // mengira aplikasinya salah mengenali akun mereka.
+      berakhir: !pro && PAKET_BAYAR.has(planBersih) && row.pro_until ? row.pro_until : null,
       missions: row.missions_used || 0,
       projects: row.projects_used || 0,
     };
@@ -128,6 +135,15 @@ window.LMQuota = (() => {
     if (cache) cache[kind] = (cache[kind] || 0) + 1;
   }
 
+  /** Tanggal pendek dalam bahasa yang sedang dipakai. */
+  function tanggal(iso) {
+    const loc = window.LMI18n && window.LMI18n.lang === 'en' ? 'en-GB' : 'id-ID';
+    return new Date(iso).toLocaleDateString(loc, { day: 'numeric', month: 'short', year: 'numeric' });
+  }
+
+  /** Status terakhir yang sudah dimuat, tanpa ke server (boleh null). */
+  const status = () => cache;
+
   /** Teks ringkas untuk ditampilkan di antarmuka. */
   async function label() {
     // Kalau i18n belum termuat, label tidak boleh ikut menjatuhkan panel
@@ -137,17 +153,14 @@ window.LMQuota = (() => {
     if (s.unlimited) return T('kuota.dev');
     if (s.pro) {
       if (!s.proUntil) return T('kuota.proSelamanya');
-      const d = new Date(s.proUntil);
       // Format tanggal ikut bahasa yang dipilih, bukan selalu Indonesia.
-      const loc = window.LMI18n.lang === 'en' ? 'en-GB' : 'id-ID';
-      return T('kuota.proSampai', {
-        tgl: d.toLocaleDateString(loc, { day: 'numeric', month: 'short', year: 'numeric' }),
-      });
+      return T('kuota.proSampai', { tgl: tanggal(s.proUntil) });
     }
     const m = Math.max(0, LIMITS.missions - s.missions);
     const p = Math.max(0, LIMITS.projects - s.projects);
+    if (s.berakhir) return T('kuota.berakhir', { tgl: tanggal(s.berakhir), m, p });
     return T('kuota.sisa', { m, p });
   }
 
-  return { load, remaining, spend, label, LIMITS, reset: () => (cache = null) };
+  return { load, remaining, spend, label, status, tanggal, LIMITS, reset: () => (cache = null) };
 })();

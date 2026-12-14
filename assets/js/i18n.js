@@ -424,6 +424,12 @@ window.LMI18n = (() => {
       "kuota.sisa": "Uji coba — sisa {m} misi, {p} olah data",
       "kuota.proSelamanya": "Ukurra Standard — selamanya",
       "kuota.proSampai": "Ukurra Standard — sampai {tgl}",
+      "kuota.berakhir": "Ukurra Standard berakhir {tgl} — sisa uji coba {m} misi, {p} olah data",
+      "up.berakhir": "Langganan kamu berakhir {tgl}",
+      "up.berakhirTeks":
+        "Perpanjang Ukurra Standard untuk lanjut membuat misi dan mengolah data tanpa batas. Misi yang sudah tersimpan tetap aman.",
+      "up.perpanjang": "Perpanjang Sekarang",
+      "up.perpanjangBtn": "Perpanjang langganan",
       "up.misiHabis": "Jatah misi uji coba sudah habis",
       "up.misiHabisTeks":
         "Kamu sudah memakai <b>2 misi gratis</b>. Berlangganan Ukurra untuk membuat misi tanpa batas.",
@@ -861,6 +867,12 @@ window.LMI18n = (() => {
       "kuota.sisa": "Free trial — {m} missions, {p} processing left",
       "kuota.proSelamanya": "Ukurra Standard — lifetime",
       "kuota.proSampai": "Ukurra Standard — until {tgl}",
+      "kuota.berakhir": "Ukurra Standard ended {tgl} — {m} trial missions, {p} processing left",
+      "up.berakhir": "Your subscription ended on {tgl}",
+      "up.berakhirTeks":
+        "Renew Ukurra Standard to keep creating missions and processing data without limits. Your saved missions are safe.",
+      "up.perpanjang": "Renew Now",
+      "up.perpanjangBtn": "Renew subscription",
       "up.misiHabis": "Your trial missions are used up",
       "up.misiHabisTeks":
         "You have used all <b>2 free missions</b>. Unlock Ukurra Standard for unlimited missions.",

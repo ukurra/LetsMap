@@ -123,9 +123,20 @@ window.LMUpgrade = (() => {
     }
     if (!scrim) build();
     const semua = ALASAN();
-    const a = semua[kind] || semua.missions;
+    let a = semua[kind] || semua.missions;
+
+    // Pelanggan yang masa aktifnya habis diberi tahu apa adanya —
+    // tanggal berakhirnya dan ajakan memperpanjang — bukan pesan
+    // "jatah uji coba habis" yang ditujukan untuk akun baru.
+    const st = window.LMQuota && window.LMQuota.status();
+    const berakhir = !!(st && st.berakhir);
+    if (berakhir) {
+      const tgl = window.LMQuota.tanggal(st.berakhir);
+      a = { judul: T('up.berakhir', { tgl }), teks: T('up.berakhirTeks') };
+    }
     scrim.querySelector('#up-judul').textContent = a.judul;
     scrim.querySelector('#up-teks').innerHTML = a.teks;
+    scrim.querySelector('#up-beli').textContent = T(berakhir ? 'up.perpanjang' : 'up.berlangganan');
     scrim.classList.add('open');
   }
 
